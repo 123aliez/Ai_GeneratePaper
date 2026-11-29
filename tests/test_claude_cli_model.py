@@ -128,7 +128,7 @@ class ClaudeCliTests(unittest.TestCase):
         self.assertNotIn("--system-prompt", self.spawned[1][0])
         self.assertNotIn("--effort", self.spawned[1][0])
 
-    def test_content_stage_can_supply_materials_by_directory(self):
+    def test_explicit_native_materials_directory_remains_compatible(self):
         self.process = FakeProcess(success('<file name="out.md">\n正文\n</file>'))
 
         def spawn(args, **kwargs):
@@ -143,16 +143,36 @@ class ClaudeCliTests(unittest.TestCase):
             return self.process
 
         self.popen.side_effect = spawn
-        with patch.dict(os.environ, {"CLAUDE_CLI_READ_MATERIALS": "1"}), tempfile.TemporaryDirectory() as output:
+        with patch.dict(os.environ), tempfile.TemporaryDirectory() as output:
+            os.environ.pop("CLAUDE_CLI_READ_MATERIALS", None)
             model = ResilientModel(ClaudeCliModel("sonnet"), RetrySchedule())
-            stage = run_content_stage(ContentAgent(model, "系统指令", "Draft"), "起草",
-                                      [Doc("材料.md", text="材料原文")], ["out.md"], output)
-            self.assertEqual(stage.written, ["out.md"])
-            self.assertEqual((Path(output) / "out.md").read_text(encoding="utf-8"), "正文\n")
+            self.assertTrue(model.read_materials)
+            response = model.generate([
+                {"role": "system", "content": "系统指令"},
+                {"role": "user", "content": '<document name="材料.md" path="materials/01.md"/>'},
+            ], material_files={"01.md": "材料原文"})
+            self.assertIn("正文", response.content)
         prompt, _ = self.process.calls[0]
         self.assertIn('<document name="材料.md" path="materials/01.md"/>', prompt)
         self.assertNotIn("材料原文", prompt)
         self.assertFalse(Path(self.spawned[0][1]["cwd"]).exists())
+
+    def test_content_stage_can_explicitly_disable_materials_directory(self):
+        self.process = FakeProcess(success('<file name="out.md">\n正文\n</file>'))
+        with patch.dict(os.environ, {"CLAUDE_CLI_READ_MATERIALS": "0"}), tempfile.TemporaryDirectory() as output:
+            model = ResilientModel(ClaudeCliModel("sonnet"), RetrySchedule())
+            self.assertFalse(model.read_materials)
+            stage = run_content_stage(ContentAgent(model, "系统指令", "Draft"), "起草",
+                                      [Doc("材料.md", text="材料原文")], ["out.md"], output)
+            self.assertEqual(stage.written, ["out.md"])
+            self.assertEqual((Path(output) / "out.md").read_text(encoding="utf-8"), "正文\n")
+        args, _ = self.spawned[0]
+        self.assertEqual(args[args.index("--tools") + 1], "")
+        self.assertIn("--system-prompt", args)
+        self.assertNotIn("--system-prompt-file", args)
+        prompt, _ = self.process.calls[0]
+        self.assertIn("材料原文", prompt)
+        self.assertNotIn('path="materials/', prompt)
 
     def test_multi_turn_transcript_preserves_roles_and_order(self):
         ClaudeCliModel("sonnet").generate([
@@ -392,7 +412,8 @@ class ClaudeCliTests(unittest.TestCase):
             return original_spawn(args, **kw)
 
         self.popen.side_effect = spawn
-        model = ResilientModel(ClaudeCliModel("sonnet"), RetrySchedule(), provider="claude_cli")
+        with patch.dict(os.environ, {"CLAUDE_CLI_READ_MATERIALS": "0"}):
+            model = ResilientModel(ClaudeCliModel("sonnet"), RetrySchedule(), provider="claude_cli")
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
             outcome = run_content_stage(ContentAgent(model, "SYS", "Draft"), "task", [],

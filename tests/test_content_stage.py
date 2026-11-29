@@ -21,6 +21,8 @@ class Msg:
 
 class ScriptedModel:
     """按顺序返回预设回复,记录收到的消息。"""
+    # 这些历史用例专测内联材料与产物追问；默认工作目录模式另有独立用例。
+    read_materials = False
     def __init__(self, replies):
         self.replies, self.calls = list(replies), []
 

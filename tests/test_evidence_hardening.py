@@ -307,6 +307,8 @@ def test_quota_during_followup_keeps_completed_artifact_recorded():
 
     class PartialModel:
         calls = 0
+        # 本用例单独验证产物追问时的额度错误，使用显式内联模式。
+        read_materials = False
 
         def generate(self, messages):
             self.calls += 1

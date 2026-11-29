@@ -10,6 +10,7 @@ import struct
 import subprocess
 import tempfile
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from smolagents.models import ChatMessage, ChatMessageStreamDelta, MessageRole, Model, TokenUsage
@@ -59,6 +60,8 @@ class ClaudeSubscriptionQuotaExceeded(ClaudeCliError):
 class ClaudeCliModel(Model):
     """构造时只保存配置；子进程、临时目录都延迟到 generate。"""
 
+    workspace_cli = True
+
     def __init__(self, model_id: str, effort: str | None = None,
                  timeout: float = 600.0, cli_path: str | None = None, owner="Agent"):
         if effort is not None and effort not in CLI_EFFORTS:
@@ -68,7 +71,9 @@ class ClaudeCliModel(Model):
         self.timeout = timeout
         self.cli_path = cli_path or os.getenv("CLAUDE_CLI_PATH") or "claude"
         self.owner = owner
-        self.read_materials = os.getenv("CLAUDE_CLI_READ_MATERIALS") == "1"
+        # 默认按需读取阶段材料；显式设为 0 可恢复原文内联模式。
+        self.read_materials = os.getenv("AGENT_READ_MATERIALS",
+                                      os.getenv("CLAUDE_CLI_READ_MATERIALS", "1")) == "1"
 
     @staticmethod
     def _text(content) -> str:
@@ -183,7 +188,7 @@ class ClaudeCliModel(Model):
             retryable=retryable, status_code=status, stdout=stdout, stderr=stderr)
 
     def generate(self, messages, stop_sequences=None, response_format=None,
-                 tools_to_call_from=None, *, material_files=None, **kwargs) -> ChatMessage:
+                 tools_to_call_from=None, *, material_files=None, workspace_root=None, **kwargs) -> ChatMessage:
         for name, value in (("stop_sequences", stop_sequences), ("response_format", response_format),
                             ("tools_to_call_from", tools_to_call_from)):
             if value:
@@ -201,7 +206,13 @@ class ClaudeCliModel(Model):
             args += ["--effort", self.effort]
         env = {k: v for k, v in os.environ.items()
                if k != "CLAUDECODE" and not k.startswith("ANTHROPIC_")}
-        with tempfile.TemporaryDirectory(prefix="paper-claude-cli-") as cwd:
+        if workspace_root is not None:
+            workspace_root = Path(workspace_root).resolve(strict=True)
+            if not workspace_root.is_dir() or material_files is not None:
+                raise ClaudeCliError("论文工作目录模式需要有效目录，且不能同时指定临时材料副本。")
+        directory = (nullcontext(str(workspace_root)) if workspace_root is not None else
+                     tempfile.TemporaryDirectory(prefix="paper-claude-cli-"))
+        with directory as cwd:
             if use_materials:
                 materials_dir = Path(cwd) / "materials"
                 materials_dir.mkdir()

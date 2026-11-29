@@ -1,7 +1,7 @@
 """三个角色(Manager / Draft / Review)= 模型 + 系统提示词。
 
-角色没有工具、没有步数循环:读什么、写什么、校验和重试都由脚本在 content_stage 里完成,
-模型只负责产出内容(见 content_stage.py 的说明)。
+角色默认在论文工作目录请求只读材料；脚本执行浏览、读取、搜索并核验读取记录。
+模型只返回读取请求与内容，写文件、校验和重试由 content_stage 负责。
 """
 
 from smolagents import Model

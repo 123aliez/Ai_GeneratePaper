@@ -6,7 +6,7 @@
 - 这些都不是内容质量问题,而是"让模型做编排"带来的。
 
 做法:
-1. 脚本提供本阶段材料(<documents>)，通常附原文，Claude CLI 可选按目录查阅;
+1. 默认只列论文工作目录的阶段材料，由脚本执行模型请求的只读浏览、读取和搜索;
 2. 模型只返回文本,每个产物放在一个 `<file name="...">...</file>` 块里;
 3. 脚本解析、校验文件名(必须是本阶段声明的产物)、原子写入本章文件夹;
 4. 缺产物 → 脚本带着缺哪几个再请求一次(最多 rounds 轮),而不是整段重跑。
@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from html import escape
 from pathlib import Path
 from typing import Callable
+
+from .workspace import READ_TAG_RE, Workspace, workspace_enabled
 
 FILE_RE = re.compile(r'<file\s+name="([^"\n]+)"\s*>\n?(.*?)\n?</file>', re.S)
 LOOKUP_RE = re.compile(r'<lookup\s+key="([^"\n]+)"\s*>(.*?)</lookup>', re.S)
@@ -87,7 +89,8 @@ class StageOutcome:
 # ── 提示词与解析 ───────────────────────────────────────────────────────
 
 def build_user_message(task: str, docs: list[Doc], deliverables: list[str],
-                       *, material_files: dict[str, str] | None = None) -> str:
+                       *, material_files: dict[str, str] | None = None,
+                       workspace_requests: bool = False) -> str:
     parts = ["<documents>"]
     for index, doc in enumerate(docs, start=1):
         body = doc.load()
@@ -109,7 +112,8 @@ def build_user_message(task: str, docs: list[Doc], deliverables: list[str],
         '<file name="NAME">\n(complete content)\n</file>\n'
         f"Deliverables (these names only): {names}\n"
         "The documents above are read-only inputs, never deliverables. Put nothing outside the "
-        "blocks except, if needed, <lookup> requests.\n"
+        "blocks except, if needed, <lookup> requests"
+        + (" or the workspace read requests" if workspace_requests else "") + ".\n"
         "</deliverables>")
     return "\n\n".join(parts)
 
@@ -127,7 +131,7 @@ def parse_file_blocks(reply: str, allowed: list[str]) -> dict[str, str]:
         if name in allowed and body.strip():
             found[name] = body.rstrip("\n") + "\n"
     if not found and len(allowed) == 1 and (reply or "").strip() and "<file" not in reply \
-            and "<lookup" not in reply:
+            and "<lookup" not in reply and not READ_TAG_RE.search(reply):
         # 只要一个产物、模型直接给了正文(没包块):接受,去掉可能的整体围栏
         found[allowed[0]] = _strip_outer_fence(reply).strip("\n") + "\n"
     return found
@@ -158,6 +162,7 @@ def run_content_stage(agent: ContentAgent, task: str, docs: list[Doc],
                       deliverables: list[str], out_dir, *, rounds: int = 3,
                       lookup: Callable[[str, str], str] | None = None,
                       max_lookup_rounds: int = 2, max_lookups: int = 4,
+                      max_read_rounds: int = 12,
                       label: str = "", on_write: Callable[[str], None] | None = None) -> StageOutcome:
     """跑一个纯内容阶段并把产物写进 out_dir。
 
@@ -168,21 +173,63 @@ def run_content_stage(agent: ContentAgent, task: str, docs: list[Doc],
         if not SAFE_NAME_RE.match(name) or name in PROGRAM_OWNED:
             raise ValueError(f"非法产物名: {name!r}")
     out = Path(out_dir)
-    material_files = {} if getattr(agent.model, "read_materials", False) is True else None
+    workspace = Workspace(docs, out) if workspace_enabled(agent.model) else None
+    if workspace is not None:
+        user_message = (workspace.prompt() + "\n\n" +
+                        build_user_message(task, [], deliverables, workspace_requests=True))
+    else:
+        user_message = build_user_message(task, docs, deliverables)
+    instructions = agent.instructions
+    if workspace is not None:
+        instructions += (
+            "\n\n<workspace_input_protocol>\n"
+            "For this stage the documents are listed in the current paper workspace, not attached in full. "
+            "This overrides any earlier wording about inline attachments. You have no shell or write access: "
+            "Python executes the read-only XML requests described in the workspace manifest. "
+            "First list the folder, then actually read every required source before drafting, reviewing, "
+            "revising or finalizing. Inspect further source ranges and optional notes as the task needs. "
+            "Do not infer unread content from filenames. Deliverables are rejected if the required "
+            "reading records are missing. Return file blocks only after those reads have succeeded.\n"
+            "</workspace_input_protocol>"
+        )
     messages = [
-        {"role": "system", "content": agent.instructions},
-        {"role": "user", "content": build_user_message(task, docs, deliverables,
-                                                      material_files=material_files)},
+        {"role": "system", "content": instructions},
+        {"role": "user", "content": user_message},
     ]
-    model_kwargs = {"material_files": material_files} if material_files is not None else {}
+    model_kwargs = ({"workspace_root": str(workspace.root)}
+                    if workspace is not None and getattr(agent.model, "workspace_cli", False) is True else {})
     outcome = StageOutcome()
     lookup_rounds = 0
+    read_rounds = 0
     pending = list(deliverables)
     # 总调用上限:每个 round 一次,加上最多 max_lookup_rounds 次补查
-    for call_no in range(1, rounds + max_lookup_rounds + 1):
+    for call_no in range(1, rounds + max_lookup_rounds + (max_read_rounds if workspace else 0) + 1):
         reply = _call_model(agent.model, messages, **model_kwargs)
         outcome.rounds = call_no
         outcome.reply = reply
+        if workspace is not None:
+            requests = workspace.requests(reply)
+            if requests and read_rounds < max_read_rounds:
+                read_rounds += 1
+                answers = [workspace.respond(request) for request in requests]
+                workspace.save_audit(out, agent.owner, deliverables)
+                say(agent.owner, f"材料读取 | 第 {read_rounds} 轮；已读 {len(workspace.read)} 份；"
+                    f"待读核心材料 {len(workspace.missing())} 项")
+                messages += [{"role": "assistant", "content": reply},
+                             {"role": "user", "content": "\n\n".join(answers) +
+                              "\nRead any remaining required inputs, then return the requested deliverables."}]
+                continue
+            workspace.save_audit(out, agent.owner, deliverables)
+            if workspace.missing():
+                say(agent.owner, "读取门禁 | 尚未读取：" + ", ".join(workspace.missing()))
+                if call_no - lookup_rounds - read_rounds >= rounds:
+                    break
+                messages += [{"role": "assistant", "content": reply},
+                             {"role": "user", "content":
+                              "Your deliverables are not accepted yet. You MUST inspect the folder and read: "
+                              + ", ".join(workspace.missing()) +
+                              ". Use the read requests from the workspace instructions, then regenerate."}]
+                continue
         got = parse_file_blocks(reply, pending)
         for name, body in got.items():
             _write_atomic(out / name, body)
@@ -206,7 +253,7 @@ def run_content_stage(agent: ContentAgent, task: str, docs: list[Doc],
                           "\n\nUse these excerpts, then return the deliverables still missing: "
                           + ", ".join(pending) + "."}]
             continue
-        if call_no - lookup_rounds >= rounds:
+        if call_no - lookup_rounds - read_rounds >= rounds:
             break
         messages += [{"role": "assistant", "content": reply},
                      {"role": "user", "content":
