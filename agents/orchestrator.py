@@ -1953,6 +1953,11 @@ def _run_4stage_with_progress(draft_agent, review_agent, folder_path: str, manag
         from .retry_policy import ModelCallError
         from .skills_registry import _stage_of
 
+        if agent_name == "Review" or any(n.startswith(("draft-v2", "final.")) for n in deliverables):
+            supplied = {d.name for d in docs}
+            reports = sorted(Path(folder_path).glob("*-check.md"))
+            docs = [*docs, *local_docs(folder_path, *(p.name for p in reports if p.name not in supplied))]
+
         def on_write(name):
             owner_stage = {"Draft": "draft", "Review": "review", "Manager": "input"}[agent_name]
             record_stage([name], _stage_of(name), _model_groups.get(owner_stage, ""))
@@ -2090,7 +2095,7 @@ def _run_4stage_with_progress(draft_agent, review_agent, folder_path: str, manag
             f"For each part, specify target claims, required reference keys, forbidden overlap, transition role, and output file. "
             f"Include an 'Argument and content selection' section: central takeaway, paragraph roles, "
             f"main-text essentials, optional supplementary details and internal-only checks. Select "
-            f"evidence for the argument, including material counterevidence; do not turn every Q&A "
+            f"evidence assigned to this section by the author; do not turn every Q&A "
             f"answer into a paragraph. Do not create or promise supplementary material. "
             f"Also return todo.md for known planning gaps. Do not write draft prose.\n\n"
             f"{reference_excerpt}"

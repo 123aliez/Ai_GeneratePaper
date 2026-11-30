@@ -192,7 +192,7 @@ def build_evidence_mining_prompt(section_title: str, reference_excerpt: str,
         f"Return the result as evidence-pack.md with this structure:\n"
         f"## <Perspective>\n### Q: <question>\nA: <grounded answer or the gap declaration>\n\n"
         f"Before Open Gaps, add '## Content selection': the central takeaway; main-text "
-        f"essentials; material counterevidence; optional supplementary details; internal-only "
+        f"essentials; limitations assigned to their approved section; optional supplementary details; internal-only "
         f"provenance and checks. This is an internal evidence map, not a required paragraph "
         f"list. Do not promise unavailable supplementary material.\n\n"
         f"End with '## Open Gaps' listing every unanswered question — these mark what the "
@@ -278,7 +278,7 @@ def run_input_material(manager_agent, folder_path, chapter, family,
         if sp.is_file():
             head.append(Doc(sp.name, sp))
     if all_notes_size() <= ALL_NOTES_BUDGET:
-        notes = note_docs(sorted(known_keys()), max_notes=10_000)
+        notes = note_docs(sorted(known_keys()), max_notes=10_000, required=required_keys)
     else:
         # 文献太多放不下全部笔记:先让模型只按索引挑出本章要用的,再附这些文献的笔记
         run_agent_stage(manager_agent, "Manager", (
@@ -292,7 +292,7 @@ def run_input_material(manager_agent, folder_path, chapter, family,
         picked = Path(folder_path, "input-keys.md")
         keys = keys_in_text(picked.read_text(encoding="utf-8") if picked.is_file() else "")
         all_keys = sorted(required_keys | set(keys))
-        notes = note_docs(all_keys, max_notes=len(all_keys))
+        notes = note_docs(all_keys, max_notes=len(all_keys), required=required_keys)
     result = run_agent_stage(manager_agent, "Manager", build_input_material_prompt(
         chapter, "brief.md", folder_path, family, "", reference_rule=reference_rule, required=required), head + notes, ["input.md"])
     set_agent_context("Manager")

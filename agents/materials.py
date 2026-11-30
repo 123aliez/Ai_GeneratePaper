@@ -52,14 +52,20 @@ def keys_in_text(text: str, valid: set[str] | None = None) -> list[str]:
     return seen
 
 
-def note_docs(keys: list[str], max_notes: int = MAX_NOTES) -> list[Doc]:
+def note_docs(keys: list[str], max_notes: int = MAX_NOTES, *, required=()) -> list[Doc]:
     """把这些文献的笔记做成文档。没有笔记的文献给一条说明,避免模型凭标题编内容。"""
+    from .references import note_view_path
     docs = []
     for key in keys[:max_notes]:
+        if key in required:
+            path = note_view_path(Path(_config().INDEX_DIR), key)
+            if path.is_file():
+                docs.append(Doc(f"note:{key}", path=path, required=True))
+                continue
         text = note_text(key)
         if text is None:
             docs.append(Doc(f"note:{key}", text="(This paper has no reading note; only its "
-                                              "bibliographic entry is known. Do not describe its content.)"))
+                                              "bibliographic entry is known. Do not describe its content.)", required=key in required))
         else:
             docs.append(Doc(f"note:{key}", text=text))
     return docs
@@ -76,13 +82,11 @@ def all_notes_size() -> int:
 def chapter_note_docs(folder_path) -> list[Doc]:
     """本章要附的文献笔记:input.md 里提到的那些文献。"""
     input_md = Path(folder_path) / "input.md"
-    if not input_md.is_file():
-        return []
-    keys = keys_in_text(input_md.read_text(encoding="utf-8", errors="replace"))
+    keys = keys_in_text(input_md.read_text(encoding="utf-8", errors="replace")) if input_md.is_file() else []
     from .citation_plan import required_from_brief
     required = list(dict.fromkeys(r["key"] for r in required_from_brief(folder_path)))
     selected = required + [key for key in keys if key not in required][:MAX_NOTES]
-    return note_docs(selected, max_notes=len(selected))
+    return note_docs(selected, max_notes=len(selected), required=required)
 
 
 def lookup_fulltext(folder_path, key: str, query: str) -> str:

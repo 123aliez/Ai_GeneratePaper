@@ -50,6 +50,15 @@ class WorkspaceTests(unittest.TestCase):
         self.docs = [Doc("idea.md", self.root / "inbox/idea.md")]
         self.reads = '<list_files path="."/>\n<read_file path="inbox/idea.md"/>'
 
+    def test_evidence_inputs_are_required(self):
+        docs = [Doc("data-index.md", text="numbers"), Doc("citation-check.md", text="missing citation"),
+                Doc("note:assigned", text="method description", required=True), Doc("note:optional", text="extra")]
+        view = Workspace(docs, self.root)
+        self.assertEqual(view.required, {path for name, path, _ in view.manifest if name != "note:optional"})
+        view.respond('<list_files path="."/>')
+        self.assertEqual(set(view.missing()), view.required)
+
+
     def test_all_three_api_roles_default_to_reads_before_output(self):
         for index, role in enumerate(("Manager", "Draft", "Review")):
             with self.subTest(role=role):

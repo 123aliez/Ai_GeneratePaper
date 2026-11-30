@@ -45,6 +45,7 @@ class Doc:
     path: str | os.PathLike | None = None
     text: str | None = None
     max_chars: int | None = None
+    required: bool = False
 
     def load(self) -> str | None:
         if self.text is not None:
@@ -162,7 +163,7 @@ def run_content_stage(agent: ContentAgent, task: str, docs: list[Doc],
                       deliverables: list[str], out_dir, *, rounds: int = 3,
                       lookup: Callable[[str, str], str] | None = None,
                       max_lookup_rounds: int = 2, max_lookups: int = 4,
-                      max_read_rounds: int = 12,
+                      max_read_rounds: int | None = None,
                       label: str = "", on_write: Callable[[str], None] | None = None) -> StageOutcome:
     """跑一个纯内容阶段并把产物写进 out_dir。
 
@@ -174,6 +175,8 @@ def run_content_stage(agent: ContentAgent, task: str, docs: list[Doc],
             raise ValueError(f"非法产物名: {name!r}")
     out = Path(out_dir)
     workspace = Workspace(docs, out) if workspace_enabled(agent.model) else None
+    if max_read_rounds is None:
+        max_read_rounds = max(12, 2 + len(workspace.required)) if workspace else 0
     if workspace is not None:
         user_message = (workspace.prompt() + "\n\n" +
                         build_user_message(task, [], deliverables, workspace_requests=True))

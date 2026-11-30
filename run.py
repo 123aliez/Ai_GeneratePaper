@@ -864,7 +864,7 @@ def cmd_paper_review(force: bool = False) -> int:
         model = None
     info = run_paper_review(model, meta, config.WORKSPACE_ROOT,
                             Path(config.WORK_ROOT) / PAPER_REVIEW_NAME, force=force)
-    tag = {"skipped": "终稿未变,沿用上次结果", "done": "完成",
+    tag = {"skipped": "审查材料和规则未变,沿用上次结果", "done": "完成",
            "deterministic-only": "仅确定性检查(模型未跑,下次会重试)"}[info["status"]]
     print(f"[整篇一致性] {tag}:{len(info['findings'])} 条发现 → {info['path']}")
     for line in info["findings"][:20]:

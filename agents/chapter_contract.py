@@ -13,7 +13,7 @@ import os
 import re
 from pathlib import Path
 
-from .draft_checks import methodology_findings
+from .draft_checks import claim_scope_hints, methodology_findings
 from .chapter_type import normalize_type
 
 CONTRACTS: dict[str, dict[str, str]] = {
@@ -34,13 +34,13 @@ CONTRACTS: dict[str, dict[str, str]] = {
                  "(1) Paragraphs 1-2 expand the Abstract clearly (background and the exact problem); "
                  "(2) Paragraphs 3-4 summarize representative prior methods very concisely—use "
                  "AT MOST ONE crisp sentence per method or line of work to state what it proposed, "
-                 "its strength, and its key weakness, where that weakness is precisely the problem "
+                 "its documented contribution. Attribute a weakness only if the author comparison or the assigned reading note explicitly supports it. State the problem "
                  "OUR work solves (leave detailed elaboration to Related Work); "
                  "(3) The final part briefly expands OUR method at an intuitive level so the reader "
                  "immediately grasps the core idea (deferring technical details to later sections) "
                  "and ends with a concise contribution list from idea.md section 6.",
         "references": "In Paragraphs 3-4, cite representative prior works concisely: at most one "
-                      "sentence per work/approach covering what it proposed, its strength, and its "
+                      "sentence per work/approach on what it proposed. Cite an explicit source for any attributed "
                       "weakness. Detailed comparison and multi-sentence method descriptions belong "
                       "in the related-work chapter. Ground the gap in idea.md section 2.",
         "forbidden": "Multi-sentence descriptions of a single prior paper (keep each to one concise "
@@ -73,7 +73,7 @@ CONTRACTS: dict[str, dict[str, str]] = {
         "focus": "Explain OUR idea and method with maximum clarity and simplicity from idea.md "
                  "sections 3-4 so the reader never has to guess how it works. Present only the "
                  "final working equations needed to understand or implement the method, paired "
-                 "with plain-language intuition. Use tight, direct prose—if one word conveys the "
+                 "with plain-language intuition. Define every symbol on first use. For each property state the conclusion and one sentence explaining why it holds. Use tight, direct prose—if one word conveys the "
                  "meaning, never use two.",
         "references": "Prior work may appear ONLY as attribution of a base technique we adopt: one "
                       "citation plus at most one clause, e.g. 'We use X \\cite{x} as the encoder.'",
@@ -137,7 +137,12 @@ CONTRACTS: dict[str, dict[str, str]] = {
 CONTRACTS["theory"] = CONTRACTS["method"]
 CONTRACTS["analysis"] = CONTRACTS["results"]
 CONTRACTS["ablation"] = CONTRACTS["results"]
-CONTRACTS["limitations"] = CONTRACTS["discussion"]
+CONTRACTS["limitations"] = {
+    "focus": "Cover each author-listed limitation in its assigned section, including the observed "
+             "trade-off, conditions and evidence specified in idea.md and the brief. Preserve them through revision.",
+    "references": "Cite the assigned source where the brief requests contextual comparison.",
+    "forbidden": "Invented weaknesses, untested explanations presented as facts, and deletion of an assigned limitation.",
+}
 
 DEFAULT_CONTRACT = {
     "focus": "OUR own work as stated in idea.md and the result tables.",
@@ -213,6 +218,10 @@ def build_contract_review_clause(route: dict) -> str:
             f"CHAPTER CONTRACT CHECK ({t}): Raise MUST FIX when the chapter violates this "
             f"contract. Focus - {c['focus']} References - {c['references']} "
             f"Forbidden - {c['forbidden']}")
+    if "limitations" in scope_types(route):
+        parts.append("In review-v1.md list EVERY author-assigned limitation from idea.md and the "
+                     "approved brief, its designated section and an exact draft quotation. For missing "
+                     "or misplaced items record MUST FIX with the source item and the intended location.")
     parts.append(NOVELTY_GUARD)
     return "\n".join(parts) + "\n\n"
 
@@ -235,7 +244,7 @@ def check_contract(text: str, types: list[str]) -> list[str]:
     多类型直接跳过(各段适用的契约不同,整章粗检会误报)。方法/理论章只报
     "对比措辞紧挨引用"的句子;摘要/结论章只报含 \\cite 的句子。其余类型不报。
     """
-    hits = methodology_findings(text, types)
+    hits = methodology_findings(text, types) + claim_scope_hints(text)
     if len(types) != 1:
         return hits + ["skipped: this run covers several section types"]
     chapter_type = types[0]

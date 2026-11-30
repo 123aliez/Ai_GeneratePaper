@@ -15,7 +15,7 @@ READ_TAG_RE = re.compile(r"<(?:list_files|read_file|search_files)\b")
 MAX_READ_CHARS = 24_000
 MAX_READ_LINES = 300
 MAX_SEARCH_CHARS = 8_000
-CORE_INPUTS = {"idea.md", "brief.md", "input.md", "实验设置.md", "cross-chapter-state.md",
+CORE_INPUTS = {"data-index.md", "idea.md", "brief.md", "input.md", "实验设置.md", "cross-chapter-state.md",
                "outline.md", "outline.zh.md", "final.md", "final.zh.md"}
 
 
@@ -60,7 +60,8 @@ class Workspace:
             self.manifest.append((doc.name, path, exists))
             if exists:
                 self.docs[path] = doc
-                if doc.name in CORE_INPUTS or doc.name.startswith(("draft-v", "review-v", "final:")):
+                if (doc.required or doc.name in CORE_INPUTS or doc.name.endswith("-check.md")
+                        or doc.name.startswith(("draft-v", "review-v", "final:"))):
                     self.required.add(path)
 
     def prompt(self) -> str:

@@ -226,7 +226,7 @@ def test_contracts():
     check("T11 unknown 用默认契约", contract_for("unknown") is DEFAULT_CONTRACT)
     check("T11 共享契约不复制",
           CONTRACTS["analysis"] is CONTRACTS["results"] and CONTRACTS["ablation"] is CONTRACTS["results"]
-          and CONTRACTS["limitations"] is CONTRACTS["discussion"])
+          and CONTRACTS["limitations"] is not CONTRACTS["discussion"])
 
     single = build_contract_clause({"type": "method", "section_types": {}})
     check("T12 单类型开头", single.startswith("CHAPTER CONTRACT (method):"), single[:80])

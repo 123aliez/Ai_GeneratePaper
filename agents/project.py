@@ -425,6 +425,15 @@ def assemble_output(extra_notes: list[str] | None = None) -> dict:
                           Path(config.REFS_BIB_PATH))
 
     notes = list(extra_notes or [])
+    # 作者材料及批准的大纲可指定原图或占位符。模型额外引入图时在交付清单中提示。
+    figure_sources = "\n".join([settings, *(p.read_text(encoding="utf-8") for p in
+                                (Path(config.IDEA_PATH), Path(OUTLINE_PATH)) if p.is_file())])
+    for fig in num.figure_list:
+        if fig.fid not in num.figure_assets and not re.search(
+                rf"(?<![\w-]){re.escape(fig.fid)}(?![\w-])", figure_sources):
+            message = f"新增图待确认（{fig.chapter}）：{fig.fid} — {fig.title}。作者材料及大纲未列出此图标识。"
+            notes.append(message)
+            print(message)
     from .citation_plan import paths, parse_citation_plan, validate_citation_plan, load_levels
     from .references import citable_keys
     from .draft_checks import _cite_keys, body_text, _FENCE_RE
@@ -468,7 +477,7 @@ def assemble_output(extra_notes: list[str] | None = None) -> dict:
         if m and m.group(1) == finals_fingerprint(meta, Path(config.WORKSPACE_ROOT)):
             notes += [f"整篇一致性: {f}" for f in read_paper_review(review_path)]
         else:
-            notes.append("整篇一致性检查结果已过期(终稿或评审规则已更新):重跑 "
+            notes.append("整篇一致性检查结果已过期(审查材料或评审规则已更新):重跑 "
                          "`python run.py --project <项目> --paper-review`")
     (out / "待补清单.md").write_text(A.build_todo_report(chapters, notes, num, tables), encoding="utf-8")
     folder_titles = {c.folder: f"{c.number}. {c.title}" for c in chapters}

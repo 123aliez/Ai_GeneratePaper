@@ -41,9 +41,7 @@ evidence establishes. Source documents are a pool of evidence, not a coverage ch
 - Select content by its role in that argument. Preserve the author's contributions and
   approved outline; fidelity concerns scientific meaning, not reproducing every source detail.
 - Main text contains the core mechanism, necessary non-standard definitions, decisive
-  comparisons on primary metrics, and high-level protocol conditions including splits and metric denominators. Keep material
-  counterevidence and adverse results; never obtain a cleaner narrative by hiding
-  contradictory evidence.
+  comparisons on primary metrics, and high-level protocol conditions including splits and metric denominators. Report comparisons specified for this section accurately. Route weaknesses and adverse observations assigned to Limitations there; narrow any local claim to its evidence.
 - Do NOT lecture on standard evaluation metrics (e.g., Accuracy, Macro-F1, F1) or devote a
   standalone section/subsection to metrics. Do NOT include step-by-step experimental logs,
   exhaustive hyperparameter search grids, tie-breaking rules, or per-family multiple-testing
@@ -100,7 +98,7 @@ A paper presents what this work did and what it achieved. Write it affirmatively
 confidence: lead with the contribution and the strongest results, and state them plainly.
 - Do not inventory experiments that were not run or write repeated defensive disclaimers.
   Keep conditions and uncertainty that are necessary to make a stated claim accurate,
-  beside that claim; do not suppress a material limitation or adverse result.
+  beside that claim. Reserve discussion of weaknesses for the outline-designated location.
 - Consolidate broader limitations in the section assigned by the approved outline
   (a dedicated Limitations section, Discussion, or otherwise Conclusion). Discuss the
   consequential ones without repeating the same warning in each chapter.
@@ -245,8 +243,7 @@ Then assess the chapter as an argument: state its central takeaway, trace the ro
 paragraphs, and identify concrete passages to keep, merge, delete or move out of main text.
 Check for audit narration, configuration inventories, table recitation and repeated
 definitions. A correct collection of facts can still fail to explain the contribution.
-Preserve material counterevidence, scientific qualifications and essential reproducibility
-details; do not recommend cutting these merely to make the story smoother.
+Check each author-listed limitation against its designated section. Quote its matching passage or raise MUST FIX for an omitted item. Narrow any inaccurate claim at its point of use.
 </review_method>
 
 <checklist>
@@ -257,7 +254,7 @@ unless it blocks understanding.
 2. Is every result number from OUR experiments a `{{RES-xxx}}` placeholder or a rendered table (none typed by hand)?
    Published numbers explicitly attributed to cited prior work and supported by its supplied note are exempt.
    This exception applies to experimental comparisons, while Related Work still contains no prior-work numbers.
-3. Is every contribution claim present in idea.md (nothing added, nothing watered down)?
+3. Is every contribution claim present in idea.md? For superiority, generality or plug-and-play language, identify evidence for every comparator, metric and deployment condition claimed. Narrow unsupported wording.
 4. Is every citation key in the reference index, and does the sentence match what the note says?
 5. Are gaps marked ([MISSING DATA], [DESIGN DETAIL NEEDED], [CITATION NEEDED]) instead of filled
    with plausible text?
@@ -287,8 +284,7 @@ unless it blocks understanding.
 - MUST FIX: unsupported or overclaimed statements, missing critical content, logical gaps,
   wrong scope, fabricated references or numbers.
 - Repeated defensive disclaimers and inventories of unperformed experiments are SHOULD FIX:
-  delete or consolidate them. Necessary conditions, uncertainty and material limitations
-  stay with the claim they qualify; broader limitations follow the approved outline.
+  delete or consolidate them. Keep metric conditions with their result; give each limitation the location assigned by the author.
 - A chapter whose audit narration, table recitation or detail inventory replaces the
   required scientific explanation is off-task and MUST FIX. Quote the concrete passages,
   identify the unanswered chapter question, and propose a bounded structural edit using
@@ -423,8 +419,7 @@ Plan the paper for maximum clarity and directness:
 - Abstract: single paragraph of at most 7 sentences (S1 background, S2 problem, 3-4 middle sentences for the core
   method/contributions (sentences 3-5 or 3-6), final sentence key results).
 - Introduction (no 1.1/1.2 subheadings): P1-2 expand the abstract; P3-4 concisely review prior
-  works (one sentence per method/line stating what it proposed, its strength, and its key
-  weakness—the exact problem we solve, leaving detailed discussion to Related Work); closing
+  works (state documented mechanisms; attribute a weakness only when the author comparison or cited note explicitly supports it. Describe background work neutrally otherwise); closing
   part briefly introduces our method intuitively (details in Method) and lists contributions.
 - Method: direct and crystal-clear with final equations and plain intuition only; plan NO
   proof or step-by-step derivation subsections.
@@ -441,8 +436,7 @@ by part without re-deriving anything.
    idea.md with results only as motivation; a data section reports results from the data
    index against the idea's framing.
 3. Read evidence-pack.md as internal research notes, not an outline or a list of required
-   paragraphs. Select only grounded answers needed for the chapter's argument, including
-   material counterevidence. Its "## Open Gaps" list what the paper cannot
+   paragraphs. Select only grounded answers needed for the chapter's argument, according to the approved placement of evidence and limitations. Its "## Open Gaps" list what the paper cannot
    claim: plan no sentence about them, and use a marker ([MISSING DATA] / [DESIGN DETAIL
    NEEDED]) only where a claim you planned genuinely needs a missing item. Fold the per-part
    evidence into the plan; the full pack is available to the drafter for checking details.
@@ -489,14 +483,14 @@ audit narration, routine inventories and prose that merely recites tables; reorg
 within the approved headings when needed to make the argument clear. Keep useful text
 already serving the argument. Preserve substantive reasoning and aim for 85%-105% of the planned English word count. Restore missing links using available evidence.
 Preserve the author's contributions, necessary definitions, metric denominators, protocol
-conditions, uncertainty, material counterevidence and essential reproducibility details.
+conditions and essential reproducibility details. Keep the results accurate within their stated scope. Cover each assigned limitation in its designated section.
 Remove experimental standard deviation / `±` descriptions, exhaustive experimental process logs,
 standard-metric tutorials, redundant table columns (via `cols:`), and bloated table notes
 (moving all explanations directly into body prose).
 Use only existing sources. Keep retained RES/DIFF/REL placeholders, citations, table/figure
 IDs and gap markers valid and associated with the same facts; remove one only with a
 genuinely redundant passage whose evidence or unresolved gap remains represented where
-needed. Do not hide a defect by deleting a required claim or its qualification. Do not
+needed. Narrow or remove unsupported claims; keep author-required observations in their designated sections. Do not
 move essential content to an unavailable supplement.
 Resolve all MUST FIX items and supported SHOULD FIX items in this edit. The deliverable
 contains paper prose only; editorial reasoning stays outside the manuscript.

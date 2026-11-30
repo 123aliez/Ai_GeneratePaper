@@ -39,6 +39,16 @@ def row(key="alpha", **kwargs):
                 reason="", source="planner", **{}) | kwargs
 
 
+def test_limitations_assignment():
+    ch = chapters()[2]
+    ch["sections"] = [{"number": 1, "title": "Conclusion", "type": "", "bullets": ["Cite alpha."]},
+                      {"number": 2, "title": "Limitations", "type": "limitations", "bullets": ["Cite alpha."]}]
+    rows = cp.prefill_from_outline([ch], {"alpha"})
+    check("结论章仅局限性小节可预填引用", [r["section"] for r in rows] == [2])
+    check("局限性小节通过引用校验", not cp.validate_citation_plan(rows, {"alpha"}, [ch]))
+    check("结论小节仍禁用引用", bool(cp.validate_citation_plan([row(chapter=3)], {"alpha"}, [ch])))
+
+
 def test_validation():
     cs, keys = chapters(), {"alpha", "beta"}
     good = [row(), row("beta", section=2)]

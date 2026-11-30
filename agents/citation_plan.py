@@ -82,11 +82,14 @@ def validate_citation_plan(rows, bib_keys, chapters) -> list[str]:
         chapter = by_number.get(number) if isinstance(number, int) and not isinstance(number, bool) else None
         if chapter is None:
             errors.append(f"{key}: 章号 {number} 不存在")
-        elif chapter["type"] in {"abstract", "conclusion"}:
-            errors.append(f"{key}: 第 {number} 章为 {chapter['type']}，不能分配引用")
         elif (not isinstance(section, int) or isinstance(section, bool)
               or not 1 <= section <= max(1, len(chapter.get("sections", [])))):
             errors.append(f"{key}: 第 {number} 章小节 {section} 越界")
+        else:
+            sections = chapter.get("sections") or [{}]
+            kind = sections[section - 1].get("type") or chapter["type"]
+            if kind in {"abstract", "conclusion"}:
+                errors.append(f"{key}: 第 {number} 章第 {section} 节为 {kind}，不能分配引用")
         if row.get("status") not in {"cite", "omit"}:
             errors.append(f"{key}: status 必须是 cite 或 omit")
         elif row["status"] == "omit" and not str(row.get("reason", "")).strip():
@@ -104,9 +107,9 @@ def prefill_from_outline(outline_chapters, bib_keys) -> list[dict]:
     from .materials import keys_in_text
     rows = []
     for chapter in outline_chapters:
-        if chapter["type"] in {"abstract", "conclusion"}:
-            continue
         for section in chapter.get("sections", []):
+            if (section.get("type") or chapter["type"]) in {"abstract", "conclusion"}:
+                continue
             for key in keys_in_text("\n".join(section.get("bullets", [])), valid=set(bib_keys)):
                 rows.append(dict(key=key, chapter=chapter["number"], section=section["number"],
                                  role=next(bullet for bullet in section["bullets"]
@@ -118,7 +121,7 @@ def prefill_from_outline(outline_chapters, bib_keys) -> list[dict]:
 def build_plan_prompt(chapters, bib_keys, prefilled) -> str:
     remaining = sorted(set(bib_keys) - {row["key"] for row in prefilled})
     locations = "\n".join(f"{ch['number']}. {ch['title']} ({ch['type']}): "
-                          + ", ".join(f"{s['number']}={s['title']}" for s in ch.get("sections", []))
+                          + ", ".join(f"{s['number']}={s['title']} ({s.get('type') or ch['type']})" for s in ch.get("sections", []))
                           for ch in chapters)
     return (
         "Allocate EVERY author-provided reference to a chapter and section. Return citation-plan.md "
@@ -126,7 +129,7 @@ def build_plan_prompt(chapters, bib_keys, prefilled) -> str:
         "For each remaining key select the best chapter and section and explain its scientific role. "
         "Follow the author's citation-position instructions in idea.md first. Prefer citing every "
         "paper. Use omit ONLY if no relevant placement exists and give a specific reason. "
-        "Never allocate to abstract or conclusion, including omit rows. Use integer chapter/section "
+        "Use the effective section type. Abstract and conclusion sections exclude even omit rows; a limitations subsection may cite. Use integer chapter/section "
         "numbers. A chapter without subsections uses section 1. source=planner for your new rows. "
         "Do not invent keys or change the outline. No code fences.\n\n"
         f"Locations:\n{locations}\n\nRemaining keys:\n{', '.join(remaining)}\n\n"

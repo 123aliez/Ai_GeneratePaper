@@ -159,6 +159,7 @@ def test_paper_review():
         (ws / m["folder"]).mkdir()
         (ws / m["folder"] / "final.md").write_text(sentence, encoding="utf-8")
     model = _ScriptModel("## Findings\n- [04-results] terminology: \"gate\" vs \"filter\" — fix 04")
+    model.read_materials = False
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         first = run_paper_review(model, meta, ws, ws / "a.md")
@@ -175,6 +176,60 @@ def test_paper_review():
         retried = run_paper_review(model, meta, ws, ws / "b.md")
     check("模型没跑成 → 下次重试,不被跳过",
           failed["status"] == "deterministic-only" and retried["status"] == "done")
+
+
+def test_limitations_and_claim_scope():
+    from agents.paper_review import _limitation_items, _limitation_passages
+    from agents.draft_checks import claim_scope_hints
+    check("提取作者列出的两项局限", _limitation_items("## 7. 已知局限\n1. Scarce data\n2. Scope\n## End\n1. Other") == ["Scarce data", "Scope"])
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "06-conclusion"
+        folder.mkdir()
+        (folder / "brief.md").write_text("type: conclusion\n1. **Conclusion** (~50 words)\n"
+                                        "2. **Limits** (~50 words)\n- type: limitations\n")
+        text = "## Conclusion\nNot evidence here.\n## Limits\nEvidence here."
+        owners = _limitation_passages([{"folder": folder.name, "type": "conclusion"}], tmp, {folder.name: text})
+        check("覆盖证据须来自指定小节", "Evidence here." in owners[folder.name] and "Not evidence" not in owners[folder.name])
+    check("中英文泛化说法触发证据核对", len(claim_scope_hints("全面领先。\nOur method is plug-and-play.")) == 2)
+
+
+def test_paper_review_evidence_cache():
+    import config
+    from unittest.mock import patch
+    from agents.paper_review import finals_fingerprint, review_documents
+    from agents.workspace import Workspace
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        data, ws = root / "results", root / "workspace"
+        data.mkdir()
+        folder = ws / "01-results"
+        folder.mkdir(parents=True)
+        meta = [{"folder": folder.name}]
+        sources = [root / "idea.md", root / "outline.zh.md", root / "outline.md",
+                   folder / "brief.md", folder / "final.md", data / config.SETTINGS_FILENAME,
+                   data / "ref_paired.csv", data / "means.csv"]
+        for path in sources:
+            path.write_text("group,value\nA,1\n" if path.suffix == ".csv" else path.name)
+        with patch.multiple(config, HAS_PROJECT=True, PROJECT_ROOT=root, IDEA_PATH=sources[0],
+                            DATA_ROOT=data), patch.multiple(ol, OUTLINE_ZH_PATH=sources[1],
+                                                           OUTLINE_PATH=sources[2]):
+            docs = review_documents(meta, ws)
+            view = Workspace(docs, ws)
+            check("规划、任务书、终稿、实验设置和参考表进入整篇必读清单",
+                  set(view.required) == {p.relative_to(root).as_posix() for p in sources[:-1]}
+                  and "results/means.csv" in view.docs)
+            base = finals_fingerprint(meta, ws)
+            for source in sources:
+                old = source.read_bytes()
+                source.write_bytes(old + b"\n")
+                check(f"总审缓存随 {source.name} 变化", finals_fingerprint(meta, ws) != base)
+                source.write_bytes(old)
+            extra = data / "ref_added.csv"
+            extra.write_text("group,value\nA,2\n")
+            check("新增原表使缓存失效", finals_fingerprint(meta, ws) != base)
+            extra.unlink()
+            check("材料恢复后指纹可复现", finals_fingerprint(meta, ws) == base)
 
 
 # ── 6. 润色保真 ──────────────────────────────────────────────────────────

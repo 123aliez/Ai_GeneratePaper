@@ -47,6 +47,19 @@ _PROOF_RE = re.compile(
 )
 
 
+def claim_scope_hints(text: str) -> list[str]:
+    terms = re.compile(r"全面领先|即插即用|全面优于|\b(?:plug[- ]and[- ]play|universally superior|"
+                       r"consistently (?:outperforms?|dominates?)|outperforms? (?:all|every)|"
+                       r"state[- ]of[- ]the[- ]art across)\b", re.I)
+    hints = []
+    for line in body_text(text).splitlines():
+        for sentence in re.split(r"(?<=[.!?。！？])\s+", line):
+            if terms.search(sentence):
+                hints.append(f"Verify the claimed scope against the named comparators, metrics or "
+                             f"integration evidence; qualify if unsupported: {sentence.strip()}")
+    return hints
+
+
 def methodology_findings(text: str, types: list[str]) -> list[str]:
     """只对正文作提示。梯度符号本身也是合法更新式的一部分。"""
     body = _FENCE_RE.sub("", body_text(text)).strip()
