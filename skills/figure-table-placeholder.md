@@ -26,12 +26,14 @@
 ```
 [FIGURE <id>: <图题>]
 Type: <bar | line | scatter | heatmap | diagram>
+Width: <wide | single>
 Note. <图注,自足:坐标轴含义+单位、图例说明(不要求也不描述标准差/误差棒);示意图写各模块含义与数据流方向>
 Data: <数据来自哪张结果表的哪几列;示意图写 Source: idea.md 的第几节>
 Supports: <支撑正文哪句论断>
 ```
 
 
+- 并排多面板图、横向流程图及需要整页宽度才能看清标注的图填 `Width: wide`，适合一栏的图填 `Width: single`。
 - `<id>` 是短英文标识(如 `overview`、`ablation-bar`),全文唯一;**不要写图号**。
 - 正文里提到这张图,写 `[[FIG:<id>]]`,程序替换成 `Figure N`(按占位块出现的先后编号)。
 - 每张图必须被正文引用至少一次;图注必须自足(不看正文也能读懂);色盲安全配色写进图注。

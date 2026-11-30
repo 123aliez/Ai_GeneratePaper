@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -185,7 +186,7 @@ def parse_figure_blocks(text: str) -> list[dict]:
         fields: dict = {}
         key = None
         for ln in body:
-            fm = re.match(r"^(Type|Note|Data|Source|Supports)\s*[.:：]\s*(.*)$", ln, re.IGNORECASE)
+            fm = re.match(r"^(Type|Width|Note|Data|Source|Supports)\s*[.:：]\s*(.*)$", ln, re.IGNORECASE)
             if fm:
                 key = fm.group(1).capitalize()
                 fields[key] = fm.group(2).strip()
@@ -212,7 +213,7 @@ def fill_figure_fields(text: str, settings: str) -> str:
     for section in re.split(r"(?m)^#{1,6}\s+", settings):
         match = re.search(r"(?:图标识|Figure ID)\s*[:：]?\s*\x60([\w-]+)\x60", section, re.I)
         if match:
-            fields = re.findall(r"(?im)^-\s*(Note|Source|Data|Supports|Type)(?:（[^）]*）)?\s*[:：]\s*(.+)$", section)
+            fields = re.findall(r"(?im)^-\s*(Note|Source|Data|Supports|Type|Width)(?:（[^）]*）)?\s*[:：]\s*(.+)$", section)
             sources[match[1]] = {k.capitalize(): v.strip() for k, v in fields}
     for block in reversed(parse_figure_blocks(text)):
         fields = block["fields"]
@@ -547,20 +548,52 @@ def _md_table_to_tex(rows: list[list[str]], num: Numbering) -> str:
     return "\n".join(out)
 
 
+def _wide_figure(block: dict, num: Numbering) -> bool:
+    fields = block["fields"]
+    width = fields.get("Width", "").casefold()
+    if width in {"wide", "single"}:
+        return width == "wide"
+    # 旧占位块没有 Width，多面板图可从既有图注识别。
+    note = fields.get("Note", "")
+    if re.search(r"\b(?:each panel|multi[- ]panel|panels)\b|\(b\)|多面板", note, re.I):
+        return True
+    asset = num.figure_assets.get(block["id"])
+    if not asset:
+        return False
+    try:
+        if Path(asset).suffix.lower() == ".pdf":
+            result = subprocess.run(["pdfinfo", "-f", "1", "-l", "1", str(asset)],
+                                    capture_output=True, text=True, timeout=5, check=True)
+            size = re.search(r"size:\s*([\d.]+) x ([\d.]+) pts", result.stdout)
+            if not size:
+                return False
+            w, h = map(float, size.groups())
+        else:
+            from PIL import Image
+            with Image.open(asset) as im:
+                w, h = im.size
+        return w >= 1.6 * h
+    except (ImportError, OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def _figure_tex(block: dict, number: int, num: Numbering) -> str:
     f = block["fields"]
     caption = block["title"]
     if f.get("Note"):
         caption += (" " if caption.endswith(("!", "?", "！", "？")) else ". ") + f["Note"]
     stem = f"figures/fig{number}-{_slug(block['id'])}"
-    box = (r"\fbox{\parbox[c][3cm][c]{0.8\linewidth}{\centering Figure " + str(number)
+    wide = _wide_figure(block, num)
+    env = "figure*" if wide else "figure"
+    width = r"\linewidth" if wide else r"0.8\linewidth"
+    box = (r"\fbox{\parbox[c][3cm][c]{\dimexpr" + width + r"-2\fboxsep-2\fboxrule\relax}{\centering Figure " + str(number)
            + r" --- to be supplied\\ (see the figure list)}}")
     for ext in reversed((".pdf", ".png", ".jpg", ".jpeg")):
-        box = (rf"\IfFileExists{{{stem}{ext}}}{{\includegraphics[width=0.8\linewidth]{{{stem}{ext}}}}}"
+        box = (rf"\IfFileExists{{{stem}{ext}}}{{\includegraphics[width={width}]{{{stem}{ext}}}}}"
                + "{" + box + "}")
-    return "\n".join([r"\begin{figure}[t]", r"\centering", box,
+    return "\n".join([rf"\begin{{{env}}}[t]", r"\centering", box,
                       rf"\caption{{{_inline_to_tex(caption, num)}}}", rf"\label{{fig:{_slug(block['id'])}}}",
-                      r"\end{figure}"])
+                      rf"\end{{{env}}}"])
 
 
 def _guard_block(chunk: list[str], env: str | None = None) -> list[str]:
@@ -760,6 +793,9 @@ def _inline_result_floats(tex: str) -> str:
         tex = (opening[1] + opening[3] + opening[2] + "\n\n" + tex[opening.end():])
     def replace(match):
         kind, content = match.groups()
+        if kind == "figure*":
+            # multicol 支持跨栏浮动图；保留 figure* 让 LaTeX 安排页顶。
+            return match.group(0)
         caption_type = kind.rstrip("*")
         content = content.replace(r"\caption{", rf"\captionof{{{caption_type}}}{{", 1)
         if kind.endswith("*"):
@@ -854,6 +890,10 @@ def build_latex(chapters: list[Chapter], num: Numbering, tables: dict, out_dir: 
     else:
         tpl = _BUILTIN_TEMPLATE
     # 在组装副本上切换期刊模式，保留模板中的作者、摘要及参考文献设置。
+    preamble = re.sub(r"(?<!\\)%[^\n]*", "", tpl.split(r"\begin{document}", 1)[0])
+    packages = re.findall(r"\\(?:usepackage|RequirePackage)\s*(?:\[[^]]*\]\s*)?\{([^}]+)\}", preamble)
+    has_lmodern = any("lmodern" in (p.strip() for p in group.split(",")) for group in packages)
+
     def column_options(match):
         opts = [o.strip() for o in (match[1] or "").split(",") if o.strip()]
         drop = {"onecolumn", "twocolumn"}
@@ -863,7 +903,8 @@ def build_latex(chapters: list[Chapter], num: Numbering, tables: dict, out_dir: 
         if match[2] == "elsarticle":
             opts.extend(["final", "5p"])
         opts.append("twocolumn")
-        return rf"\documentclass[{','.join(opts)}]{{{match[2]}}}"
+        declaration = rf"\documentclass[{','.join(opts)}]{{{match[2]}}}"
+        return declaration if has_lmodern else declaration + "\n" + r"\usepackage{lmodern}"
 
     tpl = re.sub(r"(?m)^[ \t]*\\documentclass\s*(?:\[([^\]]*)\]\s*)?\{([^}]+)\}",
                  column_options, tpl, count=1)

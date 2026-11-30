@@ -406,6 +406,18 @@ def test_table_panels():
           table, panels=True) for c in columns))
 
 
+def test_wide_figure_layout():
+    num = A.Numbering()
+    legacy = "[FIGURE plot: Test results]\nNote. Each panel shows a different cohort."
+    wide = A.md_to_tex(legacy, num, {})
+    check("旧多面板图在双栏中横跨整页", r"\begin{figure*}[t]" in A._inline_result_floats(wide)
+          and r"\includegraphics[width=\linewidth]" in wide)
+    single = A.md_to_tex(legacy + "\nWidth: single", num, {})
+    check("显式单栏优先于多面板图注", r"\begin{figure}[t]" in single)
+    wide = A.md_to_tex("[FIGURE flow: Flow]\nWidth: wide", num, {})
+    check("显式宽图使用星号浮动环境", r"\end{figure*}" in wide)
+
+
 def test_opening_figure_layout():
     title = "\\section{Method}\n\n"
     fig = "\\begin{figure}[t]\n\\caption{Overview}\n\\end{figure}\n\n"
