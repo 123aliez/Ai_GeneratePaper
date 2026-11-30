@@ -472,6 +472,8 @@ _UNICODE_TEX = {"α": r"$\alpha$", "λ": r"$\lambda$", "ŷ": r"$\hat{y}$", "≥"
 
 
 def _escape_plain(text: str) -> str:
+    # 正文可同时含百分号及其 LaTeX 写法，统一后只转义一次。
+    text = text.replace(r"\%", "%")
     out = []
     for ch in text:
         out.append(r"\textbackslash{}" if ch == "\\" else _TEX_SPECIALS.get(ch, _UNICODE_TEX.get(ch, ch)))

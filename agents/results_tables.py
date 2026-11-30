@@ -333,6 +333,8 @@ _TEX_SPECIALS = {"&": r"\&", "%": r"\%", "_": r"\_", "#": r"\#", "$": r"\$", "{"
 
 
 def tex_escape(text: str) -> str:
+    # CSV 表头、单元格和表注也可能已经转义百分号。
+    text = text.replace(r"\%", "%")
     text = text.replace("\\", r"\textbackslash{}")
     text = "".join(_TEX_SPECIALS.get(ch, ch) for ch in text)
     return text.replace("σ", r"$\sigma$").replace("↑", r"$\uparrow$").replace("↓", r"$\downarrow$").replace("±", r"$\pm$")

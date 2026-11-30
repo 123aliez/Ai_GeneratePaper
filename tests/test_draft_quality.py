@@ -210,6 +210,15 @@ def test_table_note_keeps_cite():
           and r"\textbackslash\{\}input" in out, out)
 
 
+def test_percent_escaped_once():
+    from agents.assemble import Numbering, md_to_tex
+    from agents.results_tables import tex_escape_keep_cite
+    sample = r"Missing 50% or 75\%."
+    expected = r"Missing 50\% or 75\%."
+    check("正文中的两种百分号都只转义一次", expected in md_to_tex(sample, Numbering(), {}))
+    check("表格中的两种百分号都只转义一次", tex_escape_keep_cite(sample) == expected)
+
+
 def test_static_check_flags_escaped_command():
     from agents.assemble import static_checks
     root = Path(tempfile.mkdtemp())
