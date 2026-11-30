@@ -248,7 +248,8 @@ Check each author-listed limitation against its designated section. Quote its ma
 
 <checklist>
 Answer each with yes / no / n.a. and one line of evidence. A "no" on questions 1-6 is a
-MUST FIX only when you can quote the offending sentence; a "no" on 7-10 is a SHOULD FIX
+MUST FIX when you can quote the offending sentence or identify an omitted author-required item
+by quoting the source requirement and naming its intended location. A "no" on 7-10 is a SHOULD FIX
 unless it blocks understanding.
 1. Does the section answer the central question the brief assigns to it?
 2. Is every result number from OUR experiments a `{{RES-xxx}}` placeholder or a rendered table (none typed by hand)?

@@ -317,7 +317,7 @@ def build_expand_prompt(chapters: list[dict], out_en_path: str,
         f"rewrite, shorten or translate. Start BOTH outlines with this exact H1 line:\n"
         f"# Paper title: {paper_title}\n"
         f"- Introduction: plan continuous paragraphs. P1-2 expand the background and problem. "
-        f"P3-4 give one sentence per prior approach: proposal, strength and the limitation we address. "
+        f"P3-4 briefly identify each documented approach. Attribute a shortcoming only when the author comparison or the cited note explicitly documents it; otherwise give neutral background. "
         f"Close with our intuitive method and the author's contributions with section pointers.\n"
         f"- Abstract: one paragraph, at most 7 sentences. Background, problem, our method and "
         f"contributions in 3-4 middle sentences, then the headline result in the final sentence.\n"
